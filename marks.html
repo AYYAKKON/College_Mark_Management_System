@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Marks Entry System</title>
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    
+    /* 🔹 Background changed here */
+    body { 
+      background: url("./images/Background.jpg") no-repeat center center fixed;
+      background-size: cover;
+      min-height: 100vh; 
+      display: flex; 
+      justify-content: center; 
+      align-items: center; 
+      padding: 20px; 
+    }
+
+    .container { width: 100%; max-width: 1200px; background: rgba(255, 255, 255, 0.9); border-radius: 15px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15); overflow: hidden; }
+    header { background: #1f4037; color: white; padding: 20px; display: flex; justify-content: space-between; align-items: center; }
+    .logo { font-size: 24px; font-weight: bold; }
+    .btn { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: 600; transition: all 0.3s ease; }
+    .btn-logout { background: #ff4b5c; color: white; } .btn-logout:hover { background: #d93648; }
+    .btn-primary { background: #1f4037; color: white; } .btn-primary:hover { background: #2a5247; }
+    .btn-secondary { background: #4CAF50; color: white; } .btn-secondary:hover { background: #3e8e41; }
+    .content { padding: 30px; }
+    .page-title { color: #1f4037; margin-bottom: 20px; font-size: 28px; border-bottom: 2px solid #1f4037; padding-bottom: 10px; }
+    .info-bar { background: #e8f5e9; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 15px; }
+    .info-item { display: flex; flex-direction: column; }
+    .info-label { font-size: 12px; color: #555; }
+    .info-value { font-size: 16px; font-weight: 600; color: #1f4037; }
+    .controls { display: flex; gap: 15px; margin-bottom: 20px; flex-wrap: wrap; }
+    .debug-panel { background: #f5f5f5; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-family: monospace; font-size: 14px; max-height: 200px; overflow-y: auto; }
+    .debug-title { font-weight: bold; margin-bottom: 10px; color: #1f4037; }
+    .status-message { padding: 15px; border-radius: 8px; margin-bottom: 20px; display: none; }
+    .status-error { background: #ffebee; color: #c62828; border-left: 5px solid #c62828; display: block; }
+    .status-success { background: #e8f5e9; color: #2e7d32; border-left: 5px solid #2e7d32; display: block; }
+    .status-loading { background: #e3f2fd; color: #1565c0; border-left: 5px solid #1565c0; display: block; }
+
+    /* Table */
+    .marks-table-container { width: 100%; overflow-x: auto; border-radius: 8px; }
+    table { border-collapse: collapse; margin-top: 20px; min-width: 1000px; table-layout: fixed; }
+    th, td { border: 1px solid #ddd; padding: 12px; text-align: center; white-space: nowrap; }
+    th { background-color: #1f4037; color: white; position: sticky; top: 0; z-index: 2; }
+    tr:nth-child(even) { background-color: #f2f2f2; }
+    tr:hover { background-color: #e8f5e9; }
+    input[type="number"] { width: 80px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; text-align: center; }
+
+    /* Freeze first two columns */
+    td:first-child, th:first-child,
+    td:nth-child(2), th:nth-child(2) {
+      position: sticky; left: 0; background: white; z-index: 1;
+    }
+    th:first-child, th:nth-child(2) {
+      background: #1f4037; color: white; z-index: 3;
+    }
+
+    .footer { text-align: center; padding: 20px; color: #1f4037; font-size: 14px; border-top: 1px solid #ddd; }
+  </style>
+</head>
+<body>
+  <!-- 🔽 Rest of your code unchanged -->
+
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">Marks Entry System</div>
+      <div class="user-info">
+        <span id="usernameDisplay">Staff User</span>
+        <button class="btn btn-logout" onclick="logout()">Logout</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <h1 class="page-title">Marks Entry</h1>
+
+      <div class="info-bar">
+        <div class="info-item"><span class="info-label">Department</span><span class="info-value" id="departmentDisplay">Not set</span></div>
+        <div class="info-item"><span class="info-label">Batch</span><span class="info-value" id="batchDisplay">Not set</span></div>
+        <div class="info-item"><span class="info-label">Semester</span><span class="info-value" id="semesterDisplay">Not set</span></div>
+        <div class="info-item"><span class="info-label">Internal</span><span class="info-value" id="internalDisplay">Not set</span></div>
+      </div>
+
+      <div id="statusMessage" class="status-message"></div>
+
+      <div class="debug-panel">
+        <div class="debug-title">Database Information</div>
+        <div id="debugInfo">Loading...</div>
+      </div>
+
+      <div class="controls">
+        <button class="btn btn-primary" onclick="loadMarksTable()">Load Data</button>
+        <button class="btn btn-secondary" onclick="submitMarks()">Submit Marks</button>
+      </div>
+
+      <div class="marks-table-container">
+        <form id="marksForm">
+          <div id="marksTable"></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="footer">
+      <p>College Marks Management System &copy; 2023</p>
+    </div>
+  </div>
+
+  <script>
+    // Firebase Config
+    const firebaseConfig = {
+      apiKey: "AIzaSyDWjU5ciUcJyOWOn1fz7hXt2ldHm3MCZQU",
+      authDomain: "mark-entry-e4fd2.firebaseapp.com",
+      projectId: "mark-entry-e4fd2",
+      storageBucket: "mark-entry-e4fd2.appspot.com",
+      messagingSenderId: "1078655642152",
+      appId: "1:1078655642152:web:5da880a4d18a7b1032231d",
+      measurementId: "G-GW83LZYH22"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    function showStatus(message, type) {
+      const statusDiv = document.getElementById("statusMessage");
+      statusDiv.textContent = message;
+      statusDiv.className = "status-message";
+      if (type === "error") statusDiv.classList.add("status-error");
+      else if (type === "success") statusDiv.classList.add("status-success");
+      else if (type === "loading") statusDiv.classList.add("status-loading");
+    }
+
+    function logout() {
+      localStorage.clear();
+      window.location.href = "staff_login.html";
+    }
+
+    function generateFieldId(regNo, subjectCode, type) {
+      return `marks-${regNo}-${subjectCode}-${type}`.replace(/[^a-zA-Z0-9_-]/g, '');
+    }
+
+    async function fetchStudents() {
+      const department = localStorage.getItem("selectedDepartment");
+      const batch = localStorage.getItem("selectedBatch");
+      const semester = localStorage.getItem("selectedSemester");
+      try {
+        const snapshot = await db.collection("students")
+          .where("department", "==", department)
+          .where("batch", "==", batch)
+          .where("semester", "==", semester)
+          .get();
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      } catch (error) {
+        console.error("Error fetching students:", error);
+        showStatus("Error fetching student data.", "error");
+        return [];
+      }
+    }
+
+    async function fetchSubjects() {
+      const department = localStorage.getItem("selectedDepartment");
+      const batch = localStorage.getItem("selectedBatch");
+      const semester = localStorage.getItem("selectedSemester");
+      try {
+        const snapshot = await db.collection("subjects")
+          .where("department", "==", department)
+          .where("batch", "==", batch)
+          .where("semester", "==", semester)
+          .get();
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      } catch (error) {
+        console.error("Error fetching subjects:", error);
+        showStatus("Error fetching subject data.", "error");
+        return [];
+      }
+    }
+
+    async function fetchExistingMarks(internal) {
+      try {
+        const [marksSnap, extraSnap] = await Promise.all([
+          db.collection("marks").where("internal", "==", internal).get(),
+          db.collection("extraMarks").where("internal", "==", internal).get()
+        ]);
+        const marks = {};
+        marksSnap.forEach(doc => {
+          const data = doc.data();
+          marks[`${data.registerNumber}-${data.subjectCode}`] = { id: doc.id, marks: data.marks };
+        });
+        extraSnap.forEach(doc => {
+          const data = doc.data();
+          marks[`${data.registerNumber}-${data.subjectCode}`] = { id: doc.id, marks: data.marks, extra: true };
+        });
+        return marks;
+      } catch (error) {
+        console.error("Error fetching marks:", error);
+        return {};
+      }
+    }
+
+    async function loadMarksTable() {
+      showStatus("Loading data...", "loading");
+      try {
+        const department = localStorage.getItem("selectedDepartment");
+        const batch = localStorage.getItem("selectedBatch");
+        const semester = localStorage.getItem("selectedSemester");
+        const internal = localStorage.getItem("selectedInternal");
+
+        const [students, subjects, existingMarks] = await Promise.all([
+          fetchStudents(), fetchSubjects(), fetchExistingMarks(internal)
+        ]);
+
+        document.getElementById("debugInfo").innerHTML = `
+          Department: ${department}<br>
+          Batch: ${batch}<br>
+          Semester: ${semester}<br>
+          Internal: ${internal}<br>
+          Students: ${students.length}<br>
+          Subjects: ${subjects.length}<br>
+          Marks Records: ${Object.keys(existingMarks).length}
+        `;
+
+        if (students.length === 0 || subjects.length === 0) {
+          showStatus("No data found for selected filters.", "error");
+          document.getElementById("marksTable").innerHTML = "";
+          return;
+        }
+
+        let tableHTML = `<table><thead><tr><th rowspan="2">Reg No</th><th rowspan="2">Name</th>`;
+        subjects.forEach(sub => {
+          tableHTML += `<th colspan="2">${sub.subjectCode} (${sub.subjectName})</th>`;
+        });
+        tableHTML += `<th rowspan="2">Attendance (5)</th><th rowspan="2">Seminar (5)</th>`;
+        tableHTML += `</tr><tr>`;
+        subjects.forEach(() => {
+          tableHTML += `<th>Internal (50)</th><th>Assignment (5)</th>`;
+        });
+        tableHTML += `</tr></thead><tbody>`;
+
+        students.forEach(stu => {
+          tableHTML += `<tr><td>${stu.registerNumber}</td><td>${stu.name}</td>`;
+          subjects.forEach(sub => {
+            // Internal
+            let intKey = `${stu.registerNumber}-${sub.subjectCode}-Internal`;
+            let intVal = existingMarks[intKey] ? existingMarks[intKey].marks : "";
+            tableHTML += `<td><input type="number" min="0" max="50" placeholder="0-50"
+              value="${intVal}" data-regno="${stu.registerNumber}" data-subjectcode="${sub.subjectCode}-Internal"></td>`;
+
+            // Assignment
+            let assKey = `${stu.registerNumber}-${sub.subjectCode}-Assignment`;
+            let assVal = existingMarks[assKey] ? existingMarks[assKey].marks : "";
+            tableHTML += `<td><input type="number" min="0" max="5" placeholder="0-5"
+              value="${assVal}" data-regno="${stu.registerNumber}" data-subjectcode="${sub.subjectCode}-Assignment"></td>`;
+          });
+
+          // Attendance
+          let attKey = `${stu.registerNumber}-Attendance`;
+          let attVal = existingMarks[attKey] ? existingMarks[attKey].marks : "";
+          tableHTML += `<td><input type="number" min="0" max="5" placeholder="0-5"
+            value="${attVal}" data-regno="${stu.registerNumber}" data-subjectcode="Attendance"></td>`;
+
+          // Seminar
+          let semKey = `${stu.registerNumber}-Seminar`;
+          let semVal = existingMarks[semKey] ? existingMarks[semKey].marks : "";
+          tableHTML += `<td><input type="number" min="0" max="5" placeholder="0-5"
+            value="${semVal}" data-regno="${stu.registerNumber}" data-subjectcode="Seminar"></td>`;
+
+          tableHTML += `</tr>`;
+        });
+
+        tableHTML += `</tbody></table>`;
+        document.getElementById("marksTable").innerHTML = tableHTML;
+        showStatus(`Loaded ${students.length} students & ${subjects.length} subjects (+ Attendance & Seminar).`, "success");
+      } catch (error) {
+        console.error(error);
+        showStatus("Error loading table.", "error");
+      }
+    }
+
+    async function submitMarks() {
+      showStatus("Submitting marks...", "loading");
+      const internal = localStorage.getItem("selectedInternal");
+      const inputs = document.querySelectorAll('input[type="number"]');
+      let allValid = true;
+      inputs.forEach(inp => {
+        const subCode = inp.dataset.subjectcode;
+        if (inp.value) {
+          if (subCode.endsWith("Internal") && (inp.value < 0 || inp.value > 50)) {
+            inp.style.borderColor = "red"; allValid = false;
+          } else if (subCode.endsWith("Assignment") && (inp.value < 0 || inp.value > 5)) {
+            inp.style.borderColor = "red"; allValid = false;
+          } else if (subCode === "Attendance" && (inp.value < 0 || inp.value > 5)) {
+            inp.style.borderColor = "red"; allValid = false;
+          } else if (subCode === "Seminar" && (inp.value < 0 || inp.value > 5)) {
+            inp.style.borderColor = "red"; allValid = false;
+          } else {
+            inp.style.borderColor = "";
+          }
+        }
+      });
+      if (!allValid) { showStatus("Invalid marks entered.", "error"); return; }
+
+      try {
+        const batch = db.batch();
+        let count = 0;
+        for (const inp of inputs) {
+          if (inp.value) {
+            const regNo = inp.dataset.regno;
+            const subCode = inp.dataset.subjectcode;
+            const marks = parseInt(inp.value);
+            const key = `${regNo}-${subCode}-${internal}`;
+
+            if (subCode === "Attendance" || subCode === "Seminar") {
+              const docRef = db.collection("extraMarks").doc(key);
+              batch.set(docRef, {
+                registerNumber: regNo,
+                subjectCode: subCode,
+                internal: internal,
+                marks: marks,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+              }, { merge: true });
+            } else {
+              const docRef = db.collection("marks").doc(key);
+              batch.set(docRef, {
+                registerNumber: regNo,
+                subjectCode: subCode,
+                internal: internal,
+                marks: marks,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+              }, { merge: true });
+            }
+            count++;
+          }
+        }
+        await batch.commit();
+        showStatus(`Submitted ${count} marks successfully!`, "success");
+      } catch (error) {
+        console.error(error);
+        showStatus("Error submitting marks.", "error");
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const staffUsername = localStorage.getItem("staffUsername");
+      if (staffUsername) document.getElementById("usernameDisplay").textContent = staffUsername;
+      ["Department","Batch","Semester","Internal"].forEach(item=>{
+        const val = localStorage.getItem("selected"+item);
+        if (val) document.getElementById(item.toLowerCase()+"Display").textContent = val;
+      });
+      setTimeout(loadMarksTable, 800);
+    });
+  </script>
+</body>
+</html>

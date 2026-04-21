@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Dashboard</title>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    margin: 0;
+    padding: 20px;
+    background: url("/images/Background.jpg") no-repeat center center fixed;
+    background-size: cover;
+    min-height: 100vh;
+    color: #333;
+  }
+
+  .card {
+    background: rgba(255, 255, 255, 0.95);
+    border-radius: 15px;
+    padding: 25px;
+    max-width: 1000px;
+    margin: auto;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+  }
+  
+  h2 {
+    text-align: center;
+    margin-bottom: 20px;
+    color: #222;
+  }
+  
+  .student-info {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+    margin-bottom: 25px;
+    background: #f8f9fa;
+    padding: 20px;
+    border-radius: 10px;
+  }
+  
+  .info-item {
+    margin: 5px 0;
+  }
+  
+  .info-label {
+    font-weight: bold;
+    color: #555;
+  }
+  
+  .marks-container {
+    max-height: 400px;
+    overflow-y: auto;
+    margin-top: 20px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+  }
+  
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  
+  th, td {
+    border: 1px solid #ddd;
+    padding: 12px;
+    text-align: center;
+  }
+  
+  th {
+    background: #2c3e50;
+    color: white;
+    position: sticky;
+    top: 0;
+  }
+  
+  tr:nth-child(even) {
+    background-color: #f9f9f9;
+  }
+  
+  tr:hover {
+    background-color: #f1f1f1;
+  }
+  
+  .logout-btn {
+    background: #ff4757;
+    color: white;
+    border: none;
+    padding: 10px 15px;
+    border-radius: 5px;
+    cursor: pointer;
+    float: right;
+    margin-bottom: 15px;
+    font-weight: bold;
+  }
+  
+  .logout-btn:hover {
+    background: #ff6b81;
+  }
+  
+  .loading {
+    text-align: center;
+    padding: 20px;
+    font-style: italic;
+    color: #6c757d;
+  }
+  
+  .error {
+    color: #e74c3c;
+    text-align: center;
+    padding: 10px;
+  }
+  
+  .summary {
+    background: #e8f4fd;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+  }
+  
+  .summary h3 {
+    margin-top: 0;
+    color: #2980b9;
+  }
+  
+  .debug-info {
+    background: #fff3cd;
+    padding: 10px;
+    border-radius: 5px;
+    margin: 10px 0;
+    font-family: monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <button class="logout-btn" id="logoutBtn">Logout</button>
+  <h2>🎓 Student Dashboard</h2>
+  
+  <div id="debugInfo" class="debug-info" style="display: none;"></div>
+  
+  <div id="studentDetails" class="student-info">
+    <div class="loading">Loading student information...</div>
+  </div>
+  
+  <div id="marksSummary" class="summary" style="display: none;">
+    <h3>📊 Academic Summary</h3>
+    <p>Total Marks: <span id="totalMarks">0</span> | Subjects: <span id="subjectCount">0</span></p>
+  </div>
+  
+  <h3>📚 Subject-wise Marks</h3>
+  <div id="marksTable" class="marks-container">
+    <div class="loading">Loading marks...</div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDoc, collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// Firebase Config
+const firebaseConfig = {
+  apiKey: "AIzaSyDWjU5ciUcJyOWOn1fz7hXt2ldHm3MCZQU",
+  authDomain: "mark-entry-e4fd2.firebaseapp.com",
+  projectId: "mark-entry-e4fd2",
+  storageBucket: "mark-entry-e4fd2.appspot.com",
+  messagingSenderId: "1078655642152",
+  appId: "1:1078655642152:web:5da880a4d18a7b1032231d",
+  measurementId: "G-GW83LZYH22"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// 🔹 Logout functionality
+const logoutBtn = document.getElementById('logoutBtn');
+logoutBtn.addEventListener('click', () => {
+  localStorage.removeItem("studentRoll");
+  window.location.replace("index.html");
+});
+
+// 🔹 Check login
+const roll = localStorage.getItem("studentRoll");
+if (!roll) {
+  window.location.replace("index.html");
+}
+
+// 🔹 Debug function to show what's happening
+function showDebugInfo(message) {
+  const debugDiv = document.getElementById('debugInfo');
+  debugDiv.innerHTML = message;
+  debugDiv.style.display = 'block';
+}
+
+// 🔹 Extract register number from document ID
+function extractRegisterNumberFromId(docId) {
+  // Document IDs are like "C3S25864-SCSPC41-Assignment_"
+  // Extract the first part before the first dash
+  const parts = docId.split('-');
+  return parts[0]; // Returns "C3S25864"
+}
+
+// 🔹 Load student and marks data
+async function loadStudentData() {
+  try {
+    showDebugInfo(`Loading data for student: ${roll}`);
+    
+    // First, get all documents from marks and extraMarks collections
+    showDebugInfo("Fetching ALL documents from marks and extraMarks collections...");
+    
+    const [allMarksDocs, allExtraMarksDocs] = await Promise.all([
+      getDocs(collection(db, "marks")),
+      getDocs(collection(db, "extraMarks"))
+    ]);
+
+    showDebugInfo(`Found ${allMarksDocs.size} documents in marks collection`);
+    showDebugInfo(`Found ${allExtraMarksDocs.size} documents in extraMarks collection`);
+
+    // Filter documents that belong to the current student
+    let studentMarks = [];
+    let studentExtraMarks = [];
+
+    // Process marks collection - filter by document ID prefix
+    allMarksDocs.forEach(doc => {
+      const docRegisterNumber = extractRegisterNumberFromId(doc.id);
+      showDebugInfo(`Marks doc ID: ${doc.id} → Extracted register number: ${docRegisterNumber}`);
+      
+      if (docRegisterNumber === roll) {
+        const data = doc.data();
+        showDebugInfo(`✓ MATCH FOUND in marks: ${doc.id}\nData: ${JSON.stringify(data, null, 2)}`);
+        studentMarks.push({
+          id: doc.id,
+          data: data,
+          source: 'marks'
+        });
+      }
+    });
+
+    // Process extraMarks collection - filter by document ID prefix
+    allExtraMarksDocs.forEach(doc => {
+      const docRegisterNumber = extractRegisterNumberFromId(doc.id);
+      showDebugInfo(`ExtraMarks doc ID: ${doc.id} → Extracted register number: ${docRegisterNumber}`);
+      
+      if (docRegisterNumber === roll) {
+        const data = doc.data();
+        showDebugInfo(`✓ MATCH FOUND in extraMarks: ${doc.id}\nData: ${JSON.stringify(data, null, 2)}`);
+        studentExtraMarks.push({
+          id: doc.id,
+          data: data,
+          source: 'extraMarks'
+        });
+      }
+    });
+
+    showDebugInfo(`Student-specific marks: ${studentMarks.length}`);
+    showDebugInfo(`Student-specific extra marks: ${studentExtraMarks.length}`);
+
+    // Get student data
+    const studentDocRef = doc(db, "students", roll);
+    const studentSnap = await getDoc(studentDocRef);
+    
+    if (!studentSnap.exists()) {
+      document.getElementById("studentDetails").innerHTML = "<p class='error'>❌ Student not found in database.</p>";
+      return;
+    }
+    
+    const studentData = studentSnap.data();
+    
+    // Display student information
+    let detailsHTML = `
+      <div class="info-item"><span class="info-label">Name:</span> ${studentData.name || "N/A"}</div>
+      <div class="info-item"><span class="info-label">Register Number:</span> ${roll}</div>
+      <div class="info-item"><span class="info-label">Department:</span> ${studentData.department || "N/A"}</div>
+      <div class="info-item"><span class="info-label">Batch:</span> ${studentData.batch || "N/A"}</div>
+      <div class="info-item"><span class="info-label">Semester:</span> ${studentData.semester || "N/A"}</div>
+    `;
+    
+    document.getElementById("studentDetails").innerHTML = detailsHTML;
+
+    // Combine all marks data
+    let allMarks = [];
+    
+    // Process marks from marks collection
+    studentMarks.forEach(item => {
+      const data = item.data;
+      allMarks.push({
+        id: item.id,
+        subjectCode: data.subjectCode || extractSubjectCodeFromId(item.id),
+        internal: data.internal || getAssessmentTypeFromId(item.id),
+        marks: data.marks !== undefined ? data.marks : 0,
+        updatedAt: data.updatedAt || null,
+        type: "Regular"
+      });
+    });
+    
+    // Process marks from extraMarks collection
+    studentExtraMarks.forEach(item => {
+      const data = item.data;
+      allMarks.push({
+        id: item.id,
+        subjectCode: data.subjectCode || extractSubjectCodeFromId(item.id),
+        internal: data.internal || getAssessmentTypeFromId(item.id),
+        marks: data.marks !== undefined ? data.marks : 0,
+        updatedAt: data.updatedAt || null,
+        type: "Extra"
+      });
+    });
+
+    // Extract subject code from document ID (e.g., "C3S25864-SCSPC41-Assignment_" → "SCSPC41")
+    function extractSubjectCodeFromId(docId) {
+      const parts = docId.split('-');
+      return parts.length >= 2 ? parts[1] : "Unknown";
+    }
+
+    // Get assessment type from document ID
+    function getAssessmentTypeFromId(docId) {
+      if (docId.includes('Assignment')) return 'Assignment';
+      if (docId.includes('Internal')) return 'Internal';
+      if (docId.includes('Attendance')) return 'Attendance';
+      if (docId.includes('Seminar')) return 'Seminar';
+      return 'Assessment';
+    }
+
+    showDebugInfo(`Total marks records to display: ${allMarks.length}`);
+
+    // Display marks table
+    const marksDiv = document.getElementById("marksTable");
+    if (allMarks.length > 0) {
+      let tableHTML = `<table>
+        <tr>
+          <th>Subject Code</th>
+          <th>Assessment Type</th>
+          <th>Marks</th>
+          <th>Record Type</th>
+          <th>Last Updated</th>
+        </tr>`;
+      
+      let totalMarks = 0;
+      let uniqueSubjects = new Set();
+      
+      allMarks.forEach(m => {
+        let dateStr = "-";
+        if (m.updatedAt) {
+          try {
+            if (m.updatedAt.seconds) {
+              dateStr = new Date(m.updatedAt.seconds * 1000).toLocaleString();
+            } else if (typeof m.updatedAt === 'string') {
+              dateStr = new Date(m.updatedAt).toLocaleString();
+            } else if (m.updatedAt.toDate) {
+              dateStr = m.updatedAt.toDate().toLocaleString();
+            } else {
+              dateStr = m.updatedAt.toString();
+            }
+          } catch (e) {
+            dateStr = "Invalid Date";
+          }
+        }
+        
+        tableHTML += `<tr>
+          <td>${m.subjectCode || "-"}</td>
+          <td>${m.internal || "-"}</td>
+          <td>${m.marks !== undefined ? m.marks : 0}</td>
+          <td>${m.type || "-"}</td>
+          <td>${dateStr}</td>
+        </tr>`;
+        
+        totalMarks += m.marks || 0;
+        uniqueSubjects.add(m.subjectCode);
+      });
+      
+      tableHTML += "</table>";
+      marksDiv.innerHTML = tableHTML;
+      
+      // Update summary
+      document.getElementById("totalMarks").textContent = totalMarks;
+      document.getElementById("subjectCount").textContent = uniqueSubjects.size;
+      document.getElementById("marksSummary").style.display = "block";
+      
+      showDebugInfo(`✓ Successfully displayed ${allMarks.length} marks records`);
+    } else {
+      marksDiv.innerHTML = "<p class='loading'>No marks found for this student.</p>";
+      showDebugInfo("❌ No marks records found for this student in any collection");
+    }
+
+  } catch (err) {
+    console.error("Error loading student data:", err);
+    showDebugInfo(`❌ Error: ${err.message}\n${err.stack}`);
+    document.getElementById("studentDetails").innerHTML = "<p class='error'>Error loading student details. Please try again later.</p>";
+    document.getElementById("marksTable").innerHTML = "<p class='error'>Error loading marks. Please try again later.</p>";
+  }
+}
+
+document.addEventListener('DOMContentLoaded', loadStudentData);
+</script>
+</body>
+</html>

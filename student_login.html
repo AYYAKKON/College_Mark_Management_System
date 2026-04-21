@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Student Login</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    height: 100vh;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+    background: url('/images/Background.jpg') no-repeat center center/cover;
+  }
+
+  .card {
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(1px);
+    border-radius: 20px;
+    padding: 40px;
+    width: 90%;
+    max-width: 400px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    text-align: center;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    z-index: 10;
+    position: relative;
+  }
+
+  .card h2 {
+    font-size: 28px;
+    margin-bottom: 25px;
+    color: #fff;
+    text-shadow: 1px 1px 3px rgba(0,0,0,0.5);
+  }
+
+  .card input {
+    width: 100%;
+    padding: 14px;
+    margin: 10px 0;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    outline: none;
+    background: rgba(255,255,255,0.2);
+    color: #fff;
+    transition: 0.3s;
+  }
+
+  .card input::placeholder { color: #e0e0e0; }
+
+  .card input:focus {
+    background: rgba(255,255,255,0.3);
+    border: 1px solid #fff;
+  }
+
+  .card button {
+    width: 100%;
+    padding: 14px;
+    margin-top: 15px;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: bold;
+    color: white;
+    background: linear-gradient(135deg, #11998e, #38ef7d);
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+    transition: background 0.3s ease, transform 0.2s ease;
+  }
+
+  .card button:hover {
+    background: linear-gradient(135deg, #2af598, #009efd);
+    transform: scale(1.05);
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h2>🎓 Student Login</h2>
+    <input id="roll" placeholder="Roll Number" />
+    <!-- Date picker input for DOB -->
+    <input id="password" type="date" placeholder="Date of Birth" />
+    <button onclick="studentLogin()">Login</button>
+  </div>
+
+  <script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDWjU5ciUcJyOWOn1fz7hXt2ldHm3MCZQU",
+    authDomain: "mark-entry-e4fd2.firebaseapp.com",
+    projectId: "mark-entry-e4fd2",
+    storageBucket: "mark-entry-e4fd2.appspot.com",
+    messagingSenderId: "1078655642152",
+    appId: "1:1078655642152:web:5da880a4d18a7b1032231d",
+    measurementId: "G-GW83LZYH22"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  // Student Login Function
+  window.studentLogin = async function () {
+    const roll = document.getElementById("roll").value.trim();
+    const dob = document.getElementById("password").value; // Date from calendar input
+
+    if (!roll || !dob) {
+      alert("Please enter both Roll Number and Date of Birth");
+      return;
+    }
+
+    // Format DOB as DD-MM-YYYY to match Firestore
+    const dateObj = new Date(dob);
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const year = dateObj.getFullYear();
+    const formattedDOB = `${day}-${month}-${year}`;
+
+    try {
+      const studentDoc = doc(db, "students", roll);
+      const docSnap = await getDoc(studentDoc);
+
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        if (data.password === formattedDOB) {
+          alert("✅ Login successful!");
+          localStorage.setItem("studentRoll", roll);
+          window.location.href = "student_dashboard.html"; 
+        } else {
+          alert("❌ Invalid Date of Birth");
+        }
+      } else {
+        alert("❌ No student found with this Roll Number");
+      }
+    } catch (error) {
+      console.error("Login Error:", error);
+      alert("Something went wrong during login. Check console for details.");
+    }
+  };
+</script>
+
+</body>
+</html>
